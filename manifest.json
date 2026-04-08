@@ -1,0 +1,9 @@
+{
+  "name": "Rastreador Financeiro",
+  "short_name": "Rastreador",
+  "start_url": "./rastreador-de-gastos.html",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#3b3b3b",
+  "orientation": "portrait"
+}

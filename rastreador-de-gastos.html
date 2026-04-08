@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rastreador Inteligente de Gastos</title>
+
+  <!-- ================================================================
+       RASTREADOR INTELIGENTE DE GASTOS
+       Planilha financeira moderna — 100% offline, sem dependências.
+       Estética: editorial minimalista com acento âmbar quente.
+       ================================================================ -->
+
+  <style>
+    /* ── TOKENS DE DESIGN ─────────────────────────────────────────── */
+    :root {
+      --bg:           #0c0b09;
+      --bg2:          #131210;
+      --surface:      #1a1916;
+      --surface2:     #222019;
+      --border:       #2e2b24;
+      --border2:      #3d3930;
+
+      --text:         #ede8df;
+      --text-muted:   #857e70;
+      --text-dim:     #4a4640;
+
+      /* Âmbar / ouro */
+      --amber:        #c9923c;
+      --amber-light:  #e0aa58;
+      --amber-glow:   rgba(201,146,60,.14);
+
+      /* Semáforo */
+      --green:        #3d7a56;
+      --green-bg:     rgba(61,122,86,.1);
+      --green-text:   #5aab7a;
+      --yellow:       #a67c1a;
+      --yellow-bg:    rgba(166,124,26,.1);
+      --yellow-text:  #d4a432;
+      --red:          #8b2a2a;
+      --red-bg:       rgba(139,42,42,.1);
+      --red-text:     #d45a5a;
+
+      /* Entrada / Saída */
+      --income-text:  #5aab7a;
+      --income-bg:    rgba(61,122,86,.08);
+      --expense-text: #d45a5a;
+      --expense-bg:   rgba(139,42,42,.08);
+
+      --r:    1rem;
+      --gap:  1.5rem;
+
+      --font-display: 'Georgia', 'Times New Roman', serif;
+      --font-mono:    'Courier New', 'Lucida Console', monospace;
+      --font-ui:      'Trebuchet MS', 'Gill Sans', system-ui, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: clamp(14px, 1.7vw, 16px);
+      line-height: 1.65;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* Textura de fundo */
+    body::before {
+      content: '';
+      position: fixed; inset: 0;
+      background:
+        radial-gradient(ellipse 70% 45% at 20% 0%, rgba(201,146,60,.06) 0%, transparent 55%),
+        radial-gradient(ellipse 50% 50% at 85% 100%, rgba(201,146,60,.04) 0%, transparent 50%);
+      pointer-events: none; z-index: 0;
+    }
+
+    /* ── LAYOUT ───────────────────────────────────────────────────── */
+    .page { position: relative; z-index: 1; max-width: 1040px; margin: 0 auto; padding: clamp(1rem,4vw,2.5rem) clamp(1rem,4vw,2rem) 5rem; }
+
+    /* ── HEADER ───────────────────────────────────────────────────── */
+    header { padding: 2.5rem 0 2rem; animation: fadeDown .8s ease both; }
+
+    .header-tag {
+      display: inline-flex; align-items: center; gap: .6rem;
+      font-size: .68rem; letter-spacing: .22em; text-transform: uppercase;
+      color: var(--amber); margin-bottom: .9rem;
+    }
+    .header-tag::before { content: ''; display: block; width: 28px; height: 1px; background: var(--amber); opacity: .5; }
+
+    h1 {
+      font-family: var(--font-display);
+      font-size: clamp(1.8rem,4.5vw,2.8rem);
+      font-weight: 400; letter-spacing: -.01em; line-height: 1.15;
+      margin-bottom: .6rem;
+    }
+    h1 em { color: var(--amber); font-style: normal; }
+
+    .subtitle { font-size: .88rem; color: var(--text-muted); letter-spacing: .04em; max-width: 440px; }
+
+    /* ── CARDS DASHBOARD ──────────────────────────────────────────── */
+    .dashboard {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: var(--gap);
+      margin-bottom: var(--gap);
+      animation: fadeUp .8s ease .1s both;
+    }
+
+    .dash-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 1.4rem 1.6rem;
+      transition: border-color .3s, transform .2s;
+      position: relative; overflow: hidden;
+    }
+    .dash-card::after {
+      content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--amber), transparent);
+      opacity: 0; transition: opacity .4s;
+    }
+    .dash-card:hover { border-color: var(--border2); transform: translateY(-2px); }
+    .dash-card:hover::after { opacity: 1; }
+
+    .dash-label {
+      font-size: .68rem; letter-spacing: .18em; text-transform: uppercase;
+      color: var(--text-muted); margin-bottom: .5rem;
+    }
+    .dash-icon { font-size: 1.2rem; margin-bottom: .4rem; display: block; }
+
+    .dash-value {
+      font-family: var(--font-mono);
+      font-size: clamp(1.4rem,3vw,2rem);
+      font-weight: 400; letter-spacing: -.02em; line-height: 1;
+      transition: color .4s;
+    }
+
+    .dash-value.income  { color: var(--income-text); }
+    .dash-value.expense { color: var(--expense-text); }
+    .dash-value.balance { color: var(--text); }
+    .dash-value.balance.negative { color: var(--red-text); }
+
+    .dash-sub { font-size: .72rem; color: var(--text-dim); margin-top: .35rem; }
+
+    /* ── GRID PRINCIPAL ───────────────────────────────────────────── */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--gap);
+      margin-bottom: var(--gap);
+    }
+
+    /* ── CARD GENÉRICO ────────────────────────────────────────────── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--r);
+      padding: 1.6rem;
+      animation: fadeUp .8s ease both;
+    }
+    .card-title {
+      font-family: var(--font-display);
+      font-size: 1.05rem; font-weight: 400; letter-spacing: .02em;
+      margin-bottom: 1.2rem; color: var(--text);
+      display: flex; align-items: center; gap: .5rem;
+    }
+    .card-title span { font-size: .9rem; }
+
+    /* ── FORMULÁRIO ───────────────────────────────────────────────── */
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: .9rem;
+    }
+    .form-group { display: flex; flex-direction: column; gap: .35rem; }
+    .form-group.full { grid-column: 1/-1; }
+
+    label {
+      font-size: .67rem; letter-spacing: .16em; text-transform: uppercase;
+      color: var(--text-muted);
+    }
+
+    input, select, textarea {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: .6rem;
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: .9rem;
+      padding: .7rem .9rem;
+      outline: none;
+      transition: border-color .25s, box-shadow .25s;
+      width: 100%;
+    }
+    input::placeholder, textarea::placeholder { color: var(--text-dim); }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 3px var(--amber-glow);
+    }
+    select option { background: var(--surface2); }
+
+    /* Tipo radio estilizado */
+    .type-toggle { display: flex; gap: .6rem; }
+    .type-btn {
+      flex: 1; padding: .65rem; border-radius: .6rem; border: 1px solid var(--border);
+      background: var(--surface2); color: var(--text-muted);
+      font-family: var(--font-ui); font-size: .82rem; letter-spacing: .06em;
+      cursor: pointer; transition: all .22s; text-align: center;
+    }
+    .type-btn.active-income  { border-color: var(--green); background: var(--income-bg);  color: var(--income-text);  }
+    .type-btn.active-expense { border-color: var(--red);   background: var(--expense-bg); color: var(--expense-text); }
+
+    /* ── BOTÃO PRINCIPAL ──────────────────────────────────────────── */
+    .btn-add {
+      width: 100%; margin-top: .8rem;
+      padding: .9rem 1.5rem;
+      background: linear-gradient(135deg, #9a6a22, var(--amber-light));
+      color: #0c0b09; font-family: var(--font-ui);
+      font-size: .75rem; font-weight: 700; letter-spacing: .2em; text-transform: uppercase;
+      border: none; border-radius: var(--r); cursor: pointer;
+      transition: opacity .25s, transform .2s, box-shadow .3s;
+      box-shadow: 0 4px 20px rgba(201,146,60,.2);
+    }
+    .btn-add:hover { opacity: .9; transform: translateY(-2px); box-shadow: 0 8px 28px rgba(201,146,60,.3); }
+    .btn-add:active { transform: none; }
+
+    /* ── GRÁFICO DE BARRAS ────────────────────────────────────────── */
+    .chart-area { display: flex; flex-direction: column; gap: 1rem; }
+
+    .chart-row { display: flex; flex-direction: column; gap: .35rem; }
+    .chart-label-row { display: flex; justify-content: space-between; align-items: center; }
+    .chart-label { font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; color: var(--text-muted); }
+    .chart-val   { font-family: var(--font-mono); font-size: .88rem; }
+    .chart-val.income  { color: var(--income-text); }
+    .chart-val.expense { color: var(--expense-text); }
+
+    .bar-track {
+      background: var(--surface2); border-radius: 99px; height: 10px; overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%; border-radius: 99px; width: 0%;
+      transition: width 1s cubic-bezier(.22,1,.36,1);
+    }
+    .bar-fill.income  { background: linear-gradient(90deg, #2a6645, var(--income-text)); }
+    .bar-fill.expense { background: linear-gradient(90deg, #6b2020, var(--expense-text)); }
+
+    .chart-pct {
+      font-size: .68rem; color: var(--text-dim); text-align: right; font-family: var(--font-mono);
+    }
+
+    /* Gráfico de rosca simples */
+    .donut-wrap { display: flex; align-items: center; gap: 1.5rem; margin-top: .5rem; }
+    .donut-svg { flex-shrink: 0; }
+    .donut-legend { display: flex; flex-direction: column; gap: .5rem; }
+    .legend-item { display: flex; align-items: center; gap: .5rem; font-size: .78rem; color: var(--text-muted); }
+    .legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+
+    /* ── MONITOR FINANCEIRO ───────────────────────────────────────── */
+    .monitor-card { animation-delay: .3s; }
+
+    .alert-box {
+      display: flex; align-items: flex-start; gap: .9rem;
+      padding: 1.1rem 1.2rem; border-radius: .8rem; margin-bottom: .9rem;
+      transition: all .4s;
+    }
+    .alert-box:last-child { margin-bottom: 0; }
+
+    .alert-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: .05rem; }
+    .alert-title { font-weight: 700; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; margin-bottom: .2rem; }
+    .alert-msg   { font-size: .85rem; line-height: 1.5; }
+
+    .alert-red    { background: var(--red-bg);    border: 1px solid rgba(139,42,42,.3); }
+    .alert-red    .alert-title { color: var(--red-text); }
+    .alert-red    .alert-msg   { color: #b07070; }
+
+    .alert-yellow { background: var(--yellow-bg); border: 1px solid rgba(166,124,26,.3); }
+    .alert-yellow .alert-title { color: var(--yellow-text); }
+    .alert-yellow .alert-msg   { color: #9e8040; }
+
+    .alert-green  { background: var(--green-bg);  border: 1px solid rgba(61,122,86,.3); }
+    .alert-green  .alert-title { color: var(--green-text); }
+    .alert-green  .alert-msg   { color: #5a8a6a; }
+
+    .alert-pulse { animation: pulse 2.5s ease-in-out infinite; }
+    @keyframes pulse {
+      0%,100% { box-shadow: 0 0 0 0 rgba(139,42,42,.15); }
+      50%      { box-shadow: 0 0 0 8px transparent; }
+    }
+
+    .monitor-empty { text-align: center; padding: 2rem; color: var(--text-dim); font-size: .88rem; font-style: italic; }
+
+    /* ── TABELA DE MOVIMENTAÇÕES ──────────────────────────────────── */
+    .table-card { animation-delay: .4s; }
+
+    .table-controls {
+      display: flex; gap: .8rem; margin-bottom: 1.1rem; flex-wrap: wrap; align-items: center;
+    }
+    .search-input {
+      flex: 1; min-width: 160px;
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: .6rem; color: var(--text); font-family: var(--font-ui);
+      font-size: .85rem; padding: .55rem .9rem; outline: none;
+      transition: border-color .25s, box-shadow .25s;
+    }
+    .search-input:focus { border-color: var(--amber); box-shadow: 0 0 0 3px var(--amber-glow); }
+    .search-input::placeholder { color: var(--text-dim); }
+
+    .filter-select {
+      background: var(--surface2); border: 1px solid var(--border);
+      border-radius: .6rem; color: var(--text); font-family: var(--font-ui);
+      font-size: .82rem; padding: .55rem .8rem; outline: none; cursor: pointer;
+      transition: border-color .25s;
+    }
+    .filter-select:focus { border-color: var(--amber); }
+
+    .table-wrap { overflow-x: auto; }
+
+    table { width: 100%; border-collapse: collapse; }
+
+    th {
+      font-size: .65rem; letter-spacing: .16em; text-transform: uppercase;
+      color: var(--text-dim); text-align: left;
+      padding: .6rem .8rem; border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: .75rem .8rem; border-bottom: 1px solid var(--border);
+      font-size: .86rem; vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr { transition: background .2s; }
+    tr:hover td { background: var(--surface2); }
+
+    .tag {
+      display: inline-block; padding: .2rem .65rem; border-radius: 99px;
+      font-size: .65rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 700;
+    }
+    .tag-income  { background: var(--income-bg);  color: var(--income-text); }
+    .tag-expense { background: var(--expense-bg); color: var(--expense-text); }
+
+    .td-value { font-family: var(--font-mono); font-weight: 400; }
+    .td-value.income  { color: var(--income-text); }
+    .td-value.expense { color: var(--expense-text); }
+
+    .btn-del {
+      background: none; border: 1px solid var(--border); color: var(--text-dim);
+      border-radius: .45rem; padding: .3rem .6rem; cursor: pointer; font-size: .8rem;
+      transition: all .2s;
+    }
+    .btn-del:hover { border-color: var(--red-text); color: var(--red-text); background: var(--red-bg); }
+
+    .empty-row td { text-align: center; color: var(--text-dim); font-style: italic; padding: 2.5rem; }
+
+    /* ── BARRA DE AÇÕES ───────────────────────────────────────────── */
+    .action-bar {
+      display: flex; gap: .8rem; flex-wrap: wrap;
+      margin-bottom: var(--gap);
+      animation: fadeUp .8s ease .5s both;
+    }
+
+    .btn-action {
+      padding: .65rem 1.3rem; border-radius: .7rem;
+      font-family: var(--font-ui); font-size: .72rem; font-weight: 700;
+      letter-spacing: .14em; text-transform: uppercase; cursor: pointer;
+      transition: all .22s;
+    }
+    .btn-save {
+      background: transparent; border: 1px solid var(--amber);
+      color: var(--amber);
+    }
+    .btn-save:hover { background: var(--amber-glow); }
+
+    .btn-clear {
+      background: transparent; border: 1px solid var(--border2);
+      color: var(--text-muted);
+    }
+    .btn-clear:hover { border-color: var(--red-text); color: var(--red-text); }
+
+    .save-status {
+      font-size: .72rem; color: var(--text-dim); align-self: center;
+      font-style: italic; letter-spacing: .04em;
+    }
+
+    /* ── TOAST ────────────────────────────────────────────────────── */
+    #toast {
+      position: fixed; bottom: 2rem; left: 50%;
+      transform: translateX(-50%) translateY(100px);
+      background: var(--surface2); border: 1px solid var(--amber);
+      color: var(--amber-light); font-family: var(--font-ui);
+      font-size: .78rem; letter-spacing: .06em;
+      padding: .7rem 1.6rem; border-radius: 99px;
+      box-shadow: 0 8px 30px rgba(0,0,0,.5);
+      opacity: 0; transition: transform .4s cubic-bezier(.22,1,.36,1), opacity .4s;
+      pointer-events: none; z-index: 999; white-space: nowrap;
+    }
+    #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+
+    /* ── ANIMAÇÕES ────────────────────────────────────────────────── */
+    @keyframes fadeDown { from { opacity: 0; transform: translateY(-16px); } to { opacity: 1; transform: none; } }
+    @keyframes fadeUp   { from { opacity: 0; transform: translateY(20px);  } to { opacity: 1; transform: none; } }
+    @keyframes rowIn    { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+
+    .row-new { animation: rowIn .35s ease both; }
+
+    /* ── SCROLLBAR ────────────────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 5px; height: 5px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: var(--amber); }
+    ::selection { background: var(--amber); color: #000; }
+
+    /* ── RESPONSIVO ───────────────────────────────────────────────── */
+    @media (max-width: 720px) {
+      .dashboard { grid-template-columns: 1fr; }
+      .main-grid { grid-template-columns: 1fr; }
+      .form-grid  { grid-template-columns: 1fr; }
+      .form-group.full { grid-column: 1; }
+    }
+    @media (max-width: 480px) {
+      .donut-wrap { flex-direction: column; align-items: flex-start; }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="toast" role="alert"></div>
+
+  <div class="page">
+
+    <!-- ── HEADER ──────────────────────────────────────────────────── -->
+    <header>
+      <div class="header-tag">Gestão Financeira Pessoal</div>
+      <h1>Rastreador <em>Inteligente</em><br>de Gastos</h1>
+      <p class="subtitle">"Consciência financeira é o primeiro passo para a prosperidade."</p>
+    </header>
+
+    <!-- ── DASHBOARD ────────────────────────────────────────────────── -->
+    <div class="dashboard">
+      <div class="dash-card">
+        <span class="dash-icon">💰</span>
+        <div class="dash-label">Total de Entradas</div>
+        <div class="dash-value income" id="card-income">R$ 0,00</div>
+        <div class="dash-sub" id="card-income-count">0 movimentos</div>
+      </div>
+      <div class="dash-card">
+        <span class="dash-icon">💸</span>
+        <div class="dash-label">Total de Saídas</div>
+        <div class="dash-value expense" id="card-expense">R$ 0,00</div>
+        <div class="dash-sub" id="card-expense-count">0 movimentos</div>
+      </div>
+      <div class="dash-card">
+        <span class="dash-icon">📊</span>
+        <div class="dash-label">Saldo Atual</div>
+        <div class="dash-value balance" id="card-balance">R$ 0,00</div>
+        <div class="dash-sub" id="card-balance-note">—</div>
+      </div>
+    </div>
+
+    <!-- ── BARRA DE AÇÕES ────────────────────────────────────────────── -->
+    <div class="action-bar">
+      <button class="btn-action btn-save" onclick="salvarDados()">✦ Salvar Dados</button>
+      <button class="btn-action btn-clear" onclick="limparTudo()">✕ Limpar Tudo</button>
+      <span class="save-status" id="save-status"></span>
+    </div>
+
+    <!-- ── FORMULÁRIO + GRÁFICO ─────────────────────────────────────── -->
+    <div class="main-grid">
+
+      <!-- FORMULÁRIO -->
+      <div class="card" style="animation-delay:.15s">
+        <div class="card-title"><span>✦</span> Novo Movimento</div>
+
+        <!-- Tipo: Entrada / Saída -->
+        <div class="form-group" style="margin-bottom:.9rem">
+          <label>Tipo de Movimento</label>
+          <div class="type-toggle">
+            <button class="type-btn active-income" id="btn-income" onclick="setTipo('income')">↑ Entrada</button>
+            <button class="type-btn" id="btn-expense" onclick="setTipo('expense')">↓ Saída</button>
+          </div>
+          <input type="hidden" id="f-tipo" value="income" />
+        </div>
+
+        <div class="form-grid">
+          <!-- Valor -->
+          <div class="form-group">
+            <label for="f-valor">Valor (R$)</label>
+            <input type="number" id="f-valor" min="0.01" step="0.01" placeholder="0,00" />
+          </div>
+
+          <!-- Data -->
+          <div class="form-group">
+            <label for="f-data">Data</label>
+            <input type="date" id="f-data" />
+          </div>
+
+          <!-- Categoria -->
+          <!-- Para adicionar/remover categorias, edite os <option> abaixo -->
+          <div class="form-group">
+            <label for="f-cat">Categoria</label>
+            <select id="f-cat">
+              <optgroup label="── Entradas ──">
+                <option value="Salário">Salário</option>
+                <option value="Freelance">Freelance</option>
+                <option value="Investimentos">Investimentos</option>
+                <option value="Presente / Doação">Presente / Doação</option>
+                <option value="Outros (entrada)">Outros (entrada)</option>
+              </optgroup>
+              <optgroup label="── Saídas ──">
+                <option value="Moradia">Moradia</option>
+                <option value="Alimentação">Alimentação</option>
+                <option value="Transporte">Transporte</option>
+                <option value="Saúde">Saúde</option>
+                <option value="Educação">Educação</option>
+                <option value="Lazer">Lazer</option>
+                <option value="Assinaturas">Assinaturas</option>
+                <option value="Roupas / Beleza">Roupas / Beleza</option>
+                <option value="Outros (saída)">Outros (saída)</option>
+              </optgroup>
+            </select>
+          </div>
+
+          <!-- Descrição -->
+          <div class="form-group">
+            <label for="f-desc">Descrição</label>
+            <input type="text" id="f-desc" placeholder="Ex: Conta de luz…" maxlength="60" />
+          </div>
+        </div>
+
+        <button class="btn-add" onclick="adicionarMovimento()">+ Adicionar Movimento</button>
+      </div>
+
+      <!-- GRÁFICO -->
+      <div class="card" style="animation-delay:.2s">
+        <div class="card-title"><span>◈</span> Proporção Financeira</div>
+
+        <div class="chart-area">
+          <!-- Barra entradas -->
+          <div class="chart-row">
+            <div class="chart-label-row">
+              <span class="chart-label">💰 Entradas</span>
+              <span class="chart-val income" id="g-income-val">R$ 0,00</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill income" id="g-income-bar"></div></div>
+            <div class="chart-pct" id="g-income-pct">—</div>
+          </div>
+
+          <!-- Barra saídas -->
+          <div class="chart-row">
+            <div class="chart-label-row">
+              <span class="chart-label">💸 Saídas</span>
+              <span class="chart-val expense" id="g-expense-val">R$ 0,00</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill expense" id="g-expense-bar"></div></div>
+            <div class="chart-pct" id="g-expense-pct">—</div>
+          </div>
+        </div>
+
+        <!-- Rosca SVG -->
+        <div class="donut-wrap" style="margin-top:1.5rem">
+          <svg class="donut-svg" width="100" height="100" viewBox="0 0 100 100">
+            <!-- Trilha de fundo -->
+            <circle cx="50" cy="50" r="38" fill="none" stroke="#2e2b24" stroke-width="14"/>
+            <!-- Arco de saídas -->
+            <circle id="donut-expense" cx="50" cy="50" r="38" fill="none"
+              stroke="#8b2a2a" stroke-width="14"
+              stroke-dasharray="0 239" stroke-dashoffset="0"
+              stroke-linecap="round"
+              transform="rotate(-90 50 50)"
+              style="transition:stroke-dasharray 1s cubic-bezier(.22,1,.36,1)"/>
+            <!-- Arco de entradas -->
+            <circle id="donut-income" cx="50" cy="50" r="38" fill="none"
+              stroke="#3d7a56" stroke-width="14"
+              stroke-dasharray="0 239" stroke-dashoffset="0"
+              stroke-linecap="round"
+              transform="rotate(-90 50 50)"
+              style="transition:stroke-dasharray 1s cubic-bezier(.22,1,.36,1), stroke-dashoffset 1s cubic-bezier(.22,1,.36,1)"/>
+            <!-- Texto central -->
+            <text id="donut-pct" x="50" y="54" text-anchor="middle"
+              fill="#ede8df" font-family="'Courier New',monospace" font-size="14">—</text>
+          </svg>
+
+          <div class="donut-legend">
+            <div class="legend-item"><div class="legend-dot" style="background:var(--income-text)"></div> Entradas</div>
+            <div class="legend-item"><div class="legend-dot" style="background:var(--expense-text)"></div> Saídas</div>
+            <div style="font-size:.75rem; color:var(--text-dim); margin-top:.4rem; line-height:1.4">
+              Tamanho proporcional<br>ao total de cada tipo.
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /.main-grid -->
+
+    <!-- ── MONITOR FINANCEIRO ────────────────────────────────────────── -->
+    <div class="card monitor-card" style="margin-bottom:var(--gap)">
+      <div class="card-title"><span>⚠️</span> Monitor Financeiro</div>
+      <div id="monitor-area">
+        <div class="monitor-empty">Adicione movimentos para ativar o monitor financeiro.</div>
+      </div>
+    </div>
+
+    <!-- ── TABELA DE MOVIMENTAÇÕES ───────────────────────────────────── -->
+    <div class="card table-card">
+      <div class="card-title"><span>☰</span> Movimentações</div>
+
+      <div class="table-controls">
+        <input class="search-input" type="text" id="search" placeholder="🔍  Buscar por descrição ou categoria…" oninput="renderTabela()" />
+        <select class="filter-select" id="filter-tipo" onchange="renderTabela()">
+          <option value="">Todos os tipos</option>
+          <option value="income">Entradas</option>
+          <option value="expense">Saídas</option>
+        </select>
+      </div>
+
+      <div class="table-wrap">
+        <table id="mov-table">
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Tipo</th>
+              <th>Categoria</th>
+              <th>Descrição</th>
+              <th>Valor</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="mov-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+  </div><!-- /.page -->
+
+  <!-- ================================================================
+       JAVASCRIPT
+       Organização:
+         1. Estado global (movimentos)
+         2. Utilitários (formatação, datas)
+         3. Formulário (tipo, adicionar)
+         4. Cálculo & atualização do dashboard
+         5. Gráfico (barras + rosca)
+         6. Monitor financeiro (lógica de alertas)
+         7. Tabela (render + filtro + busca + excluir)
+         8. Persistência (LocalStorage)
+         9. Inicialização
+  ================================================================ -->
+  <script>
+    /* ──────────────────────────────────────────────────────────────
+       1. ESTADO GLOBAL
+       Array principal de movimentos. Cada item:
+         { id, tipo, valor, categoria, descricao, data }
+    ────────────────────────────────────────────────────────────── */
+    let movimentos = [];
+
+    /* ──────────────────────────────────────────────────────────────
+       2. UTILITÁRIOS
+    ────────────────────────────────────────────────────────────── */
+    // Formata número como moeda BRL
+    const fmt = (n) =>
+      n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+    // Gera ID único
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+    // Formata data ISO para DD/MM/AAAA
+    const fmtData = (iso) => {
+      const [y, m, d] = iso.split('-');
+      return `${d}/${m}/${y}`;
+    };
+
+    /* ──────────────────────────────────────────────────────────────
+       3. FORMULÁRIO
+    ────────────────────────────────────────────────────────────── */
+    // Define o tipo (income | expense) e atualiza os botões visuais
+    function setTipo(tipo) {
+      document.getElementById('f-tipo').value = tipo;
+      document.getElementById('btn-income').className  = 'type-btn' + (tipo === 'income'  ? ' active-income'  : '');
+      document.getElementById('btn-expense').className = 'type-btn' + (tipo === 'expense' ? ' active-expense' : '');
+    }
+
+    // Adiciona novo movimento
+    function adicionarMovimento() {
+      const tipo     = document.getElementById('f-tipo').value;
+      const valorRaw = parseFloat(document.getElementById('f-valor').value);
+      const cat      = document.getElementById('f-cat').value;
+      const desc     = document.getElementById('f-desc').value.trim();
+      const data     = document.getElementById('f-data').value;
+
+      if (!valorRaw || valorRaw <= 0) { toast('Informe um valor válido.'); return; }
+      if (!data)                       { toast('Selecione uma data.');       return; }
+
+      const mov = { id: uid(), tipo, valor: valorRaw, categoria: cat, descricao: desc || cat, data };
+      movimentos.unshift(mov); // mais recente no topo
+
+      // Limpa campos (mantém tipo e categoria)
+      document.getElementById('f-valor').value = '';
+      document.getElementById('f-desc').value  = '';
+
+      atualizar();
+      toast('Movimento adicionado com sucesso.');
+      salvarAutomatico();
+    }
+
+    /* ──────────────────────────────────────────────────────────────
+       4. CÁLCULO & DASHBOARD
+       Percorre o array e totaliza entradas e saídas.
+    ────────────────────────────────────────────────────────────── */
+    function calcular() {
+      let income = 0, expense = 0;
+      let cntIn = 0, cntEx = 0;
+      movimentos.forEach(m => {
+        if (m.tipo === 'income')  { income  += m.valor; cntIn++; }
+        else                      { expense += m.valor; cntEx++; }
+      });
+      return { income, expense, balance: income - expense, cntIn, cntEx };
+    }
+
+    function atualizarDashboard({ income, expense, balance, cntIn, cntEx }) {
+      document.getElementById('card-income').textContent  = fmt(income);
+      document.getElementById('card-expense').textContent = fmt(expense);
+
+      const balEl = document.getElementById('card-balance');
+      balEl.textContent = fmt(balance);
+      balEl.className   = 'dash-value balance' + (balance < 0 ? ' negative' : '');
+
+      document.getElementById('card-income-count').textContent  = `${cntIn} movimento${cntIn !== 1 ? 's' : ''}`;
+      document.getElementById('card-expense-count').textContent = `${cntEx} movimento${cntEx !== 1 ? 's' : ''}`;
+      document.getElementById('card-balance-note').textContent  =
+        balance > 0 ? '✦ Saldo positivo' : balance < 0 ? '⚠ Saldo negativo' : '—';
+    }
+
+    /* ──────────────────────────────────────────────────────────────
+       5. GRÁFICO
+       Barras proporcionais e rosca SVG.
+    ────────────────────────────────────────────────────────────── */
+    function atualizarGrafico({ income, expense }) {
+      const total = income + expense;
+
+      // Barras
+      const iPct = total > 0 ? (income / total) * 100  : 0;
+      const ePct = total > 0 ? (expense / total) * 100 : 0;
+
+      document.getElementById('g-income-val').textContent  = fmt(income);
+      document.getElementById('g-expense-val').textContent = fmt(expense);
+      setTimeout(() => {
+        document.getElementById('g-income-bar').style.width  = `${iPct}%`;
+        document.getElementById('g-expense-bar').style.width = `${ePct}%`;
+      }, 80);
+      document.getElementById('g-income-pct').textContent  = total > 0 ? `${iPct.toFixed(1)}% do total` : '—';
+      document.getElementById('g-expense-pct').textContent = total > 0 ? `${ePct.toFixed(1)}% do total` : '—';
+
+      // Rosca SVG (circunferência ≈ 238.76)
+      const C = 238.76;
+      const incArc = total > 0 ? (iPct / 100) * C : 0;
+      const expArc = total > 0 ? (ePct / 100) * C : 0;
+
+      const donutInc = document.getElementById('donut-income');
+      const donutExp = document.getElementById('donut-expense');
+
+      donutInc.setAttribute('stroke-dasharray',  `${incArc} ${C}`);
+      donutInc.setAttribute('stroke-dashoffset', '0');
+
+      donutExp.setAttribute('stroke-dasharray',  `${expArc} ${C}`);
+      donutExp.setAttribute('stroke-dashoffset', `${-incArc}`);
+
+      document.getElementById('donut-pct').textContent =
+        total > 0 ? `${ePct.toFixed(0)}%` : '—';
+    }
+
+    /* ──────────────────────────────────────────────────────────────
+       6. MONITOR FINANCEIRO — LÓGICA DE ALERTAS
+       Os alertas são calculados a cada atualização do estado.
+
+       LIMIARES (altere aqui para customizar):
+         LIMITE_ATENCAO  = 0.60  → acima de 60% → Zona de Atenção
+         LIMITE_EXCESSO  = 0.80  → acima de 80% → Alerta de Excesso
+
+       MENSAGENS: edite os textos dentro dos objetos abaixo.
+    ────────────────────────────────────────────────────────────── */
+    const LIMITE_ATENCAO = 0.60;  // ← altere para ajustar limiar amarelo
+    const LIMITE_EXCESSO = 0.80;  // ← altere para ajustar limiar vermelho
+
+    function atualizarMonitor({ income, expense, balance }) {
+      const area = document.getElementById('monitor-area');
+      const alertas = [];
+
+      // Sem movimentos ainda
+      if (income === 0 && expense === 0) {
+        area.innerHTML = '<div class="monitor-empty">Adicione movimentos para ativar o monitor financeiro.</div>';
+        return;
+      }
+
+      // ── ALERTA PRIORITÁRIO: saldo negativo ──────────────────────
+      // Altere a mensagem abaixo para personalizar o texto.
+      if (balance < 0) {
+        alertas.push({
+          cls: 'alert-red alert-pulse',
+          icon: '🔴',
+          title: 'Saldo Negativo Detectado',
+          msg: 'Momento de reorganizar suas finanças. Revise seus gastos e priorize a redução de despesas.'
+        });
+      }
+
+      // ── ALERTAS BASEADOS NA PROPORÇÃO SAÍDAS / ENTRADAS ────────
+      if (income > 0) {
+        const ratio = expense / income; // razão saídas/entradas
+
+        if (ratio > LIMITE_EXCESSO) {
+          // Acima de 80% → alerta vermelho
+          alertas.push({
+            cls: 'alert-red',
+            icon: '🔴',
+            title: `Alerta de Excesso de Gastos — ${(ratio * 100).toFixed(0)}% da renda`,
+            msg: 'Atenção: seus gastos estão muito altos em relação à sua renda. Reduza despesas não essenciais imediatamente.'
+          });
+        } else if (ratio > LIMITE_ATENCAO) {
+          // Entre 60% e 80% → atenção amarela
+          alertas.push({
+            cls: 'alert-yellow',
+            icon: '🟡',
+            title: `Zona de Atenção — ${(ratio * 100).toFixed(0)}% da renda comprometida`,
+            msg: 'Você está entrando em uma zona de atenção financeira. Observe seus hábitos e evite novos compromissos.'
+          });
+        } else {
+          // Abaixo de 60% → controle saudável
+          alertas.push({
+            cls: 'alert-green',
+            icon: '🟢',
+            title: `Controle Saudável — ${(ratio * 100).toFixed(0)}% da renda em gastos`,
+            msg: 'Excelente controle financeiro! Você está fortalecendo sua prosperidade. Continue poupando e investindo.'
+          });
+        }
+      } else if (expense > 0) {
+        // Há saídas mas nenhuma entrada registrada
+        alertas.push({
+          cls: 'alert-yellow',
+          icon: '💡',
+          title: 'Nenhuma entrada registrada',
+          msg: 'Você registrou saídas mas ainda não adicionou entradas. Registre sua renda para ativar a análise completa.'
+        });
+      }
+
+      // Feedback motivacional baseado no saldo
+      if (income > 0 && balance > 0) {
+        const poupanca = ((balance / income) * 100).toFixed(0);
+        alertas.push({
+          cls: 'alert-green',
+          icon: '💡',
+          title: `Análise: você poupou ${poupanca}% da sua renda`,
+          msg: poupanca >= 20
+            ? 'Parabéns! Guardar mais de 20% da renda é o caminho sólido para a independência financeira.'
+            : 'Tente ampliar sua poupança gradualmente. Cada passo conta na construção da sua prosperidade.'
+        });
+      }
+
+      // Renderiza os alertas
+      area.innerHTML = alertas.map(a => `
+        <div class="alert-box ${a.cls}">
+          <div class="alert-icon">${a.icon}</div>
+          <div>
+            <div class="alert-title">${a.title}</div>
+            <div class="alert-msg">${a.msg}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    /* ──────────────────────────────────────────────────────────────
+       7. TABELA DE MOVIMENTAÇÕES
+    ────────────────────────────────────────────────────────────── */
+    function renderTabela() {
+      const busca   = document.getElementById('search').value.toLowerCase();
+      const filtro  = document.getElementById('filter-tipo').value;
+      const tbody   = document.getElementById('mov-tbody');
+
+      const lista = movimentos.filter(m => {
+        const matchTipo = !filtro || m.tipo === filtro;
+        const matchBusca = !busca ||
+          m.descricao.toLowerCase().includes(busca) ||
+          m.categoria.toLowerCase().includes(busca);
+        return matchTipo && matchBusca;
+      });
+
+      if (lista.length === 0) {
+        tbody.innerHTML = '<tr class="empty-row"><td colspan="6">Nenhum movimento encontrado.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = lista.map((m, i) => `
+        <tr class="${i === 0 ? 'row-new' : ''}">
+          <td>${fmtData(m.data)}</td>
+          <td><span class="tag ${m.tipo === 'income' ? 'tag-income' : 'tag-expense'}">${m.tipo === 'income' ? '↑ Entrada' : '↓ Saída'}</span></td>
+          <td>${m.categoria}</td>
+          <td>${m.descricao}</td>
+          <td class="td-value ${m.tipo === 'income' ? 'income' : 'expense'}">${fmt(m.valor)}</td>
+          <td><button class="btn-del" onclick="excluir('${m.id}')">✕</button></td>
+        </tr>
+      `).join('');
+    }
+
+    function excluir(id) {
+      movimentos = movimentos.filter(m => m.id !== id);
+      atualizar();
+      salvarAutomatico();
+      toast('Movimento removido.');
+    }
+
+    /* ──────────────────────────────────────────────────────────────
+       FUNÇÃO CENTRAL — atualizar()
+       Chama todas as funções de UI em sequência após qualquer mudança.
+    ────────────────────────────────────────────────────────────── */
+    function atualizar() {
+      const dados = calcular();
+      atualizarDashboard(dados);
+      atualizarGrafico(dados);
+      atualizarMonitor(dados);
+      renderTabela();
+    }
+
+    /* ──────────────────────────────────────────────────────────────
+       8. PERSISTÊNCIA (LocalStorage)
+    ────────────────────────────────────────────────────────────── */
+    const LS_KEY = 'rastreador_gastos_v1';
+
+    function salvarDados() {
+      localStorage.setItem(LS_KEY, JSON.stringify(movimentos));
+      const agora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      document.getElementById('save-status').textContent = `Salvo às ${agora}`;
+      toast('✦ Dados salvos com sucesso.');
+    }
+
+    function salvarAutomatico() {
+      // Salva silenciosamente a cada alteração
+      localStorage.setItem(LS_KEY, JSON.stringify(movimentos));
+    }
+
+    function carregarDados() {
+      const raw = localStorage.getItem(LS_KEY);
+      if (raw) {
+        try {
+          movimentos = JSON.parse(raw);
+          const agora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          document.getElementById('save-status').textContent = `Carregado às ${agora}`;
+        } catch { movimentos = []; }
+      }
+    }
+
+    function limparTudo() {
+      if (!confirm('Tem certeza que deseja apagar TODOS os dados? Esta ação não pode ser desfeita.')) return;
+      movimentos = [];
+      localStorage.removeItem(LS_KEY);
+      document.getElementById('save-status').textContent = '';
+      atualizar();
+      toast('Dados apagados.');
+    }
+
+    /* ──────────────────────────────────────────────────────────────
+       TOAST
+    ────────────────────────────────────────────────────────────── */
+    let toastTimer;
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3000);
+    }
+
+    /* ──────────────────────────────────────────────────────────────
+       9. INICIALIZAÇÃO
+    ────────────────────────────────────────────────────────────── */
+    document.addEventListener('DOMContentLoaded', () => {
+      // Define data padrão do formulário como hoje
+      document.getElementById('f-data').value = new Date().toISOString().slice(0, 10);
+
+      // Carrega dados salvos e renderiza
+      carregarDados();
+      atualizar();
+
+      // Ativa tipo inicial
+      setTipo('income');
+
+      // Enter no campo de valor adiciona movimento
+      document.getElementById('f-valor').addEventListener('keydown', e => {
+        if (e.key === 'Enter') adicionarMovimento();
+      });
+    });
+  </script>
+</body>
+</html>
